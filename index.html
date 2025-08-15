@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scanner de Documents</title>
+    <!-- Utilisation de Tailwind CSS pour un design moderne et réactif -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Bibliothèque jsPDF pour la création de fichiers PDF côté client -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        /* Style pour une meilleure expérience utilisateur */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Style pour cacher l'input de fichier par défaut */
+        #file-input {
+            display: none;
+        }
+        /* Curseur personnalisé pour les boutons */
+        .btn {
+            cursor: pointer;
+        }
+        /* Style pour le loader */
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+    <link rel="stylesheet" href="https://rsms.me/inter/inter.css">
+</head>
+<body class="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-200 flex items-center justify-center min-h-screen p-4">
+
+    <div class="w-full max-w-2xl mx-auto bg-white dark:bg-gray-800 rounded-2xl shadow-2xl p-6 md:p-8">
+        
+        <!-- Écran d'accueil -->
+        <div id="home-screen">
+            <div class="text-center">
+                <svg class="mx-auto h-16 w-16 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 9.776c.112-.017.227-.026.344-.026h15.812c.117 0 .232.009.344.026m-16.5 0a2.25 2.25 0 00-1.883 2.542l.857 6a2.25 2.25 0 002.227 1.932H19.05a2.25 2.25 0 002.227-1.932l.857-6a2.25 2.25 0 00-1.883-2.542m-16.5 0V6A2.25 2.25 0 016 3.75h12A2.25 2.25 0 0120.25 6v3.776" />
+                </svg>
+                <h1 class="text-2xl md:text-3xl font-bold mt-4">Scanner de Documents Simple</h1>
+                <p class="text-gray-600 dark:text-gray-400 mt-2">Numérisez vos documents en un clic. Rapide, privé et gratuit.</p>
+                <button id="start-scan-btn" class="btn mt-8 w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg text-lg transition-transform transform hover:scale-105">
+                    Commencer la numérisation
+                </button>
+                <input type="file" id="file-input" accept="image/*" capture="environment">
+                <p class="text-xs text-gray-500 mt-4">Sur mobile, cela ouvrira directement votre appareil photo.</p>
+            </div>
+        </div>
+
+        <!-- Écran d'édition -->
+        <div id="editor-screen" class="hidden">
+            <h2 class="text-xl font-bold mb-4 text-center">Éditez votre document</h2>
+            
+            <!-- Zone du canvas pour l'image -->
+            <div class="bg-gray-200 dark:bg-gray-700 rounded-lg overflow-hidden mb-4 shadow-inner">
+                <canvas id="canvas" class="w-full h-auto"></canvas>
+            </div>
+
+            <!-- Barre d'outils -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <button id="bw-btn" class="btn bg-gray-600 hover:bg-gray-700 text-white font-semibold py-2 px-4 rounded-lg transition">Noir & Blanc</button>
+                <button id="rotate-btn" class="btn bg-gray-600 hover:bg-gray-700 text-white font-semibold py-2 px-4 rounded-lg transition">Pivoter ↻</button>
+                <button id="reset-btn" class="btn bg-yellow-500 hover:bg-yellow-600 text-white font-semibold py-2 px-4 rounded-lg transition">Réinitialiser</button>
+                <button id="rescan-btn" class="btn bg-red-500 hover:bg-red-600 text-white font-semibold py-2 px-4 rounded-lg transition">Re-scanner</button>
+            </div>
+
+            <!-- Bouton de sauvegarde -->
+            <div class="mt-6 text-center">
+                <button id="save-pdf-btn" class="btn w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg text-lg transition-transform transform hover:scale-105">
+                    Enregistrer en PDF
+                </button>
+            </div>
+        </div>
+
+        <!-- Écran de chargement -->
+        <div id="loading-screen" class="hidden text-center py-10">
+            <div class="loader mx-auto"></div>
+            <p class="mt-4 text-lg font-semibold">Traitement en cours...</p>
+        </div>
+
+    </div>
+
+    <script>
+        // Initialisation de l'application lorsque le DOM est prêt
+        document.addEventListener('DOMContentLoaded', () => {
+            // Récupération des éléments du DOM
+            const homeScreen = document.getElementById('home-screen');
+            const editorScreen = document.getElementById('editor-screen');
+            const loadingScreen = document.getElementById('loading-screen');
+            
+            const startScanBtn = document.getElementById('start-scan-btn');
+            const fileInput = document.getElementById('file-input');
+            
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+
+            const bwBtn = document.getElementById('bw-btn');
+            const rotateBtn = document.getElementById('rotate-btn');
+            const resetBtn = document.getElementById('reset-btn');
+            const rescanBtn = document.getElementById('rescan-btn');
+            const savePdfBtn = document.getElementById('save-pdf-btn');
+
+            let originalImage = null;
+            let currentRotation = 0;
+
+            // --- GESTION DES ÉCRANS ---
+            function showScreen(screen) {
+                homeScreen.classList.add('hidden');
+                editorScreen.classList.add('hidden');
+                loadingScreen.classList.add('hidden');
+                screen.classList.remove('hidden');
+            }
+
+            // --- LOGIQUE DE L'APPLICATION ---
+
+            // Déclenche la sélection de fichier (ou l'appareil photo)
+            startScanBtn.addEventListener('click', () => {
+                fileInput.click();
+            });
+            
+            rescanBtn.addEventListener('click', () => {
+                fileInput.click();
+            });
+
+            // Gère le fichier image sélectionné
+            fileInput.addEventListener('change', (event) => {
+                const file = event.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    originalImage = new Image();
+                    originalImage.onload = () => {
+                        currentRotation = 0;
+                        drawImageOnCanvas(originalImage);
+                        showScreen(editorScreen);
+                    };
+                    originalImage.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+                // Réinitialise l'input pour permettre de re-sélectionner le même fichier
+                fileInput.value = ''; 
+            });
+
+            // Dessine l'image sur le canvas avec la rotation actuelle
+            function drawImageOnCanvas(img) {
+                const maxWidth = 800; // Limite la largeur pour de meilleures performances
+                const scale = Math.min(1, maxWidth / img.width);
+                
+                const w = img.width * scale;
+                const h = img.height * scale;
+
+                if (currentRotation % 180 === 0) { // 0 ou 180 degrés
+                    canvas.width = w;
+                    canvas.height = h;
+                } else { // 90 ou 270 degrés
+                    canvas.width = h;
+                    canvas.height = w;
+                }
+
+                ctx.save();
+                ctx.translate(canvas.width / 2, canvas.height / 2);
+                ctx.rotate(currentRotation * Math.PI / 180);
+                ctx.drawImage(img, -w / 2, -h / 2, w, h);
+                ctx.restore();
+            }
+            
+            // --- FONCTIONS D'ÉDITION ---
+
+            // Bouton Réinitialiser
+            resetBtn.addEventListener('click', () => {
+                if (originalImage) {
+                    currentRotation = 0;
+                    drawImageOnCanvas(originalImage);
+                }
+            });
+
+            // Bouton Pivoter
+            rotateBtn.addEventListener('click', () => {
+                if (!originalImage) return;
+                currentRotation = (currentRotation + 90) % 360;
+                drawImageOnCanvas(originalImage);
+            });
+
+            // Bouton Noir & Blanc (effet document)
+            bwBtn.addEventListener('click', () => {
+                if (!originalImage) return;
+                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const data = imageData.data;
+                
+                // Algorithme simple pour un contraste élevé
+                for (let i = 0; i < data.length; i += 4) {
+                    const avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
+                    const color = avg > 128 ? 255 : 0;
+                    data[i] = color;     // Rouge
+                    data[i + 1] = color; // Vert
+                    data[i + 2] = color; // Bleu
+                }
+                ctx.putImageData(imageData, 0, 0);
+            });
+
+            // --- SAUVEGARDE EN PDF ---
+            savePdfBtn.addEventListener('click', () => {
+                if (!originalImage) return;
+                
+                showScreen(loadingScreen);
+
+                // Utilise un timeout pour s'assurer que l'UI de chargement s'affiche avant le traitement lourd
+                setTimeout(() => {
+                    try {
+                        const { jsPDF } = window.jspdf;
+                        
+                        // Orientation du PDF basée sur les dimensions du canvas
+                        const orientation = canvas.width > canvas.height ? 'l' : 'p'; // 'l' pour paysage, 'p' pour portrait
+                        const pdf = new jsPDF({
+                            orientation: orientation,
+                            unit: 'px', // Utilise les pixels pour une correspondance 1:1
+                            format: [canvas.width, canvas.height]
+                        });
+
+                        const imgData = canvas.toDataURL('image/jpeg', 0.9); // Utilise JPEG pour une meilleure compression
+                        
+                        pdf.addImage(imgData, 'JPEG', 0, 0, canvas.width, canvas.height);
+                        
+                        // Génère un nom de fichier basé sur la date
+                        const date = new Date();
+                        const filename = `Scan_${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}.pdf`;
+                        
+                        pdf.save(filename);
+                    } catch (error) {
+                        console.error("Erreur lors de la création du PDF:", error);
+                        alert("Une erreur est survenue lors de la création du PDF.");
+                    } finally {
+                        showScreen(editorScreen); // Retourne à l'écran d'édition après la sauvegarde
+                    }
+                }, 100);
+            });
+        });
+    </script>
+</body>
+</html>
